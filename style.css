@@ -1,0 +1,101 @@
+:root {
+  color-scheme: dark;
+  font-family: "Yu Gothic", "Hiragino Kaku Gothic ProN", sans-serif;
+  background: #17130f;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  background:
+    radial-gradient(circle at 50% 20%, rgba(153, 116, 68, 0.22), transparent 35%),
+    linear-gradient(135deg, #17130f, #2a1d13);
+}
+
+#game-shell {
+  position: relative;
+  width: min(960px, 100vw);
+  aspect-ratio: 16 / 9;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.55);
+  border: 2px solid #a98b5d;
+}
+
+canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: crosshair;
+  background: #6f7d4d;
+}
+
+#hud {
+  position: absolute;
+  inset: 12px 12px auto 12px;
+  color: #fff8dc;
+  text-shadow: 1px 2px 2px #000;
+  pointer-events: none;
+  font-weight: 700;
+}
+
+.hud-row {
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: 5px;
+}
+
+.bar {
+  width: 220px;
+  height: 14px;
+  margin: 4px 0;
+  border: 2px solid #e2d3a6;
+  background: rgba(20, 12, 8, 0.75);
+}
+
+.bar span {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: linear-gradient(90deg, #8a1e20, #d14a35);
+  transition: width 100ms linear;
+}
+
+.bar.skill span {
+  background: linear-gradient(90deg, #315d86, #73a9c9);
+}
+
+#overlay {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  text-align: center;
+  color: #fff7df;
+  background: rgba(18, 14, 10, 0.82);
+  backdrop-filter: blur(3px);
+  text-shadow: 2px 3px 3px #000;
+}
+
+#overlay.hidden { display: none; }
+#overlay h1 { margin: 0 0 8px; font-size: clamp(32px, 6vw, 64px); letter-spacing: 0.08em; }
+#overlay p { font-size: clamp(16px, 2.5vw, 24px); }
+
+#start-button {
+  justify-self: center;
+  margin: 12px 0 18px;
+  border: 2px solid #d7bd7b;
+  border-radius: 2px;
+  padding: 11px 38px;
+  color: #fff8dc;
+  background: #9b3028;
+  font-size: 20px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+#start-button:hover { background: #bd4436; }
+.controls { font-size: 14px; color: #d8c99e; }
