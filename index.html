@@ -1,0 +1,266 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+    <meta name="theme-color" content="#17251d">
+    <link rel="icon" href="data:,">
+    <title>ステージ1 — 歩行テスト</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        background: #101914;
+        color: #fff;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      html,
+      body {
+        width: 100%;
+        height: 100%;
+        margin: 0;
+        overflow: hidden;
+        overscroll-behavior: none;
+        touch-action: none;
+      }
+
+      body {
+        display: grid;
+        place-items: center;
+        background:
+          radial-gradient(ellipse at 50% 42%, #25392b 0, #17251d 58%, #101914 100%);
+      }
+
+      #game {
+        display: block;
+        width: min(100vw, 177.7778vh);
+        height: min(100vh, 56.25vw);
+        background: #6d8490;
+        box-shadow: 0 24px 80px #0008;
+        touch-action: none;
+      }
+
+      #rotate-hint {
+        position: fixed;
+        inset: 0;
+        z-index: 2;
+        display: none;
+        place-items: center;
+        padding: 2rem;
+        text-align: center;
+        background: #101914;
+      }
+
+      #rotate-hint p {
+        max-width: 24rem;
+        margin: 0;
+        font-size: clamp(1.2rem, 5vw, 2rem);
+        line-height: 1.6;
+      }
+
+      @media (orientation: portrait) {
+        #rotate-hint {
+          display: grid;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <canvas id="game" width="1920" height="1080" aria-label="ステージ1の歩行テスト"></canvas>
+    <div id="rotate-hint" role="status">
+      <p>横画面にしてゲームをお楽しみください<br>📱 ↻</p>
+    </div>
+    <script>
+      (() => {
+        "use strict";
+
+        const WIDTH = 1920;
+        const HEIGHT = 1080;
+        const GROUND_Y = 850;
+        const PLAYER_SCREEN_X = 576;
+        const PLAYER_SPEED = 420;
+        const GROUND_HEIGHT = 650;
+        const GROUND_WIDTH = GROUND_HEIGHT * (1344 / 756);
+        const PLAYER_SIZE = 390;
+        const HOUSE_HEIGHT = 490;
+
+        const canvas = document.querySelector("#game");
+        const ctx = canvas.getContext("2d", { alpha: false });
+        const keys = new Set();
+        const images = {};
+        const layers = [
+          { key: "far", speed: 0.1, y: 0, width: WIDTH, height: HEIGHT },
+          { key: "mid", speed: 0.4, y: 0, width: WIDTH, height: HEIGHT },
+          { key: "ground", speed: 1, y: HEIGHT - GROUND_HEIGHT, width: GROUND_WIDTH, height: GROUND_HEIGHT },
+        ];
+
+        let playerX = PLAYER_SCREEN_X;
+        let cameraX = 0;
+        let facing = 1;
+        let walkTime = 0;
+        let touchDirection = 0;
+        let touchStartX = 0;
+        let lastFrame = 0;
+
+        function loadImage(key, source, removeWhite) {
+          return new Promise((resolve, reject) => {
+            const image = new Image();
+            image.onload = () => {
+              if (!removeWhite) {
+                images[key] = image;
+                resolve();
+                return;
+              }
+
+              const processed = document.createElement("canvas");
+              processed.width = image.naturalWidth;
+              processed.height = image.naturalHeight;
+              const processedContext = processed.getContext("2d", { willReadFrequently: true });
+              processedContext.drawImage(image, 0, 0);
+              const pixels = processedContext.getImageData(0, 0, processed.width, processed.height);
+              for (let i = 0; i < pixels.data.length; i += 4) {
+                if (pixels.data[i] >= 240 && pixels.data[i + 1] >= 240 && pixels.data[i + 2] >= 240) {
+                  pixels.data[i + 3] = 0;
+                }
+              }
+              processedContext.putImageData(pixels, 0, 0);
+              images[key] = processed;
+              resolve();
+            };
+            image.onerror = () => reject(new Error(`画像を読み込めません: ${source}`));
+            image.src = source;
+          });
+        }
+
+        function drawTiled(image, y, width, height, offset) {
+          const firstX = -((offset % width) + width) % width;
+          for (let x = firstX - width; x < WIDTH; x += width) {
+            ctx.drawImage(image, x, y, width, height);
+          }
+        }
+
+        function drawHouse() {
+          const houseX = 150 - cameraX;
+          const houseWidth = HOUSE_HEIGHT * (1152 / 864);
+          const imageY = GROUND_Y - HOUSE_HEIGHT * 0.85;
+          ctx.drawImage(images.house, houseX, imageY, houseWidth, HOUSE_HEIGHT);
+        }
+
+        function drawPlayer(now) {
+          const walking = touchDirection !== 0 || keys.has("ArrowLeft") || keys.has("a") || keys.has("A") ||
+            keys.has("ArrowRight") || keys.has("d") || keys.has("D");
+          const bob = walking ? Math.sin(walkTime * 12) * 7 : Math.sin(now / 700) * 2;
+          const tilt = walking ? Math.sin(walkTime * 12) * 0.045 : 0;
+
+          ctx.save();
+          ctx.translate(PLAYER_SCREEN_X, GROUND_Y - PLAYER_SIZE / 2 + bob);
+          ctx.rotate(tilt * facing);
+          ctx.scale(facing, 1);
+          ctx.drawImage(images.hero, -PLAYER_SIZE / 2, -PLAYER_SIZE / 2, PLAYER_SIZE, PLAYER_SIZE);
+          ctx.restore();
+        }
+
+        function drawHud() {
+          ctx.save();
+          ctx.fillStyle = "#132016c9";
+          ctx.beginPath();
+          ctx.roundRect(42, 38, 390, 102, 24);
+          ctx.fill();
+          ctx.fillStyle = "#f4e4b7";
+          ctx.font = "700 30px system-ui, sans-serif";
+          ctx.fillText("STAGE 01", 70, 82);
+          ctx.fillStyle = "#ffffffd9";
+          ctx.font = "22px system-ui, sans-serif";
+          ctx.fillText("歩行テスト  ·  ← → / A D", 70, 118);
+          ctx.restore();
+        }
+
+        function render(now) {
+          ctx.clearRect(0, 0, WIDTH, HEIGHT);
+          for (const layer of layers) {
+            drawTiled(images[layer.key], layer.y, layer.width, layer.height, cameraX * layer.speed);
+          }
+          drawHouse();
+          drawPlayer(now);
+          drawHud();
+        }
+
+        function frame(now) {
+          const delta = lastFrame === 0 ? 0 : Math.min((now - lastFrame) / 1000, 0.05);
+          lastFrame = now;
+          const left = keys.has("ArrowLeft") || keys.has("a") || keys.has("A");
+          const right = keys.has("ArrowRight") || keys.has("d") || keys.has("D");
+          const direction = (right ? 1 : 0) - (left ? 1 : 0) || touchDirection;
+          if (direction !== 0) {
+            playerX += direction * PLAYER_SPEED * delta;
+            facing = direction;
+            walkTime += delta;
+          }
+          cameraX = playerX - PLAYER_SCREEN_X;
+          render(now);
+          requestAnimationFrame(frame);
+        }
+
+        function pointerPosition(event) {
+          const bounds = canvas.getBoundingClientRect();
+          return {
+            x: (event.clientX - bounds.left) * WIDTH / bounds.width,
+            y: (event.clientY - bounds.top) * HEIGHT / bounds.height,
+          };
+        }
+
+        canvas.addEventListener("pointerdown", (event) => {
+          const point = pointerPosition(event);
+          if (point.x >= WIDTH / 2) return;
+          event.preventDefault();
+          canvas.setPointerCapture(event.pointerId);
+          touchStartX = point.x;
+          touchDirection = point.x < WIDTH / 4 ? -1 : 1;
+        });
+
+        canvas.addEventListener("pointermove", (event) => {
+          if (!canvas.hasPointerCapture(event.pointerId)) return;
+          const point = pointerPosition(event);
+          const difference = point.x - touchStartX;
+          if (Math.abs(difference) > 24) touchDirection = Math.sign(difference);
+        });
+
+        function releasePointer(event) {
+          if (canvas.hasPointerCapture(event.pointerId)) canvas.releasePointerCapture(event.pointerId);
+          touchDirection = 0;
+        }
+        canvas.addEventListener("pointerup", releasePointer);
+        canvas.addEventListener("pointercancel", releasePointer);
+        canvas.addEventListener("contextmenu", (event) => event.preventDefault());
+
+        window.addEventListener("keydown", (event) => {
+          if (["ArrowLeft", "ArrowRight", "a", "A", "d", "D"].includes(event.key)) {
+            event.preventDefault();
+            keys.add(event.key);
+          }
+        });
+        window.addEventListener("keyup", (event) => keys.delete(event.key));
+        window.addEventListener("blur", () => {
+          keys.clear();
+          touchDirection = 0;
+        });
+
+        Promise.all([
+          loadImage("far", "bg_far.png.jpg", false),
+          loadImage("mid", "bg_mid.png.jpg", true),
+          loadImage("ground", "bg_ground.png.jpg", true),
+          loadImage("house", "obj_house.png.jpg", true),
+          loadImage("hero", "hero_idle.png.jpg", true),
+        ]).then(() => requestAnimationFrame(frame)).catch((error) => {
+          console.error(error);
+          document.querySelector("#rotate-hint").style.display = "grid";
+          document.querySelector("#rotate-hint p").textContent = error.message;
+        });
+      })();
+    </script>
+  </body>
+</html>
