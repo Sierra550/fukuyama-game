@@ -86,12 +86,15 @@
         const GROUND_HEIGHT = 650;
         const GROUND_WIDTH = GROUND_HEIGHT * (1344 / 756);
         const PLAYER_SIZE = 390;
-        const HOUSE_HEIGHT = 490;
+        const HOUSE_WIDTH = 480;
+        const HOUSE_HEIGHT = HOUSE_WIDTH * (864 / 1152);
+        const TILE_FADE_WIDTH = 20;
 
         const canvas = document.querySelector("#game");
         const ctx = canvas.getContext("2d", { alpha: false });
         const keys = new Set();
         const images = {};
+        const tileImages = {};
         const layers = [
           { key: "far", speed: 0.1, y: 0, width: WIDTH, height: HEIGHT },
           { key: "mid", speed: 0.4, y: 0, width: WIDTH, height: HEIGHT },
@@ -122,9 +125,32 @@
               const processedContext = processed.getContext("2d", { willReadFrequently: true });
               processedContext.drawImage(image, 0, 0);
               const pixels = processedContext.getImageData(0, 0, processed.width, processed.height);
+              const transparent = new Uint8Array(processed.width * processed.height);
               for (let i = 0; i < pixels.data.length; i += 4) {
-                if (pixels.data[i] >= 240 && pixels.data[i + 1] >= 240 && pixels.data[i + 2] >= 240) {
+                const red = pixels.data[i];
+                const green = pixels.data[i + 1];
+                const blue = pixels.data[i + 2];
+                const brightness = Math.max(red, green, blue);
+                const darkness = Math.min(red, green, blue);
+                if (red >= 210 && green >= 210 && blue >= 210 && brightness - darkness <= 25) {
                   pixels.data[i + 3] = 0;
+                  transparent[i / 4] = 1;
+                }
+              }
+              for (let y = 0; y < processed.height; y++) {
+                for (let x = 0; x < processed.width; x++) {
+                  const index = y * processed.width + x;
+                  if (transparent[index]) continue;
+                  let hasTransparentNeighbor = false;
+                  for (let neighborY = Math.max(0, y - 1); neighborY <= Math.min(processed.height - 1, y + 1); neighborY++) {
+                    for (let neighborX = Math.max(0, x - 1); neighborX <= Math.min(processed.width - 1, x + 1); neighborX++) {
+                      if ((neighborX !== x || neighborY !== y) &&
+                          transparent[neighborY * processed.width + neighborX]) {
+                        hasTransparentNeighbor = true;
+                      }
+                    }
+                  }
+                  if (hasTransparentNeighbor) pixels.data[index * 4 + 3] *= 0.5;
                 }
               }
               processedContext.putImageData(pixels, 0, 0);
@@ -136,18 +162,47 @@
           });
         }
 
+        function createFadedTile(image) {
+          const tile = document.createElement("canvas");
+          tile.width = image.naturalWidth || image.width;
+          tile.height = image.naturalHeight || image.height;
+          const tileContext = tile.getContext("2d", { willReadFrequently: true });
+          tileContext.drawImage(image, 0, 0);
+          const pixels = tileContext.getImageData(0, 0, tile.width, tile.height);
+          for (let y = 0; y < tile.height; y++) {
+            for (let x = 0; x < tile.width; x++) {
+              const edgeDistance = Math.min(x, tile.width - 1 - x);
+              if (edgeDistance < TILE_FADE_WIDTH) {
+                pixels.data[(y * tile.width + x) * 4 + 3] *= edgeDistance / (TILE_FADE_WIDTH - 1);
+              }
+            }
+          }
+          tileContext.putImageData(pixels, 0, 0);
+          return tile;
+        }
+
         function drawTiled(image, y, width, height, offset) {
-          const firstX = -((offset % width) + width) % width;
-          for (let x = firstX - width; x < WIDTH; x += width) {
-            ctx.drawImage(image, x, y, width, height);
+          const overlap = TILE_FADE_WIDTH * width / image.width;
+          const tileSpacing = width - overlap;
+          const firstX = -((offset % tileSpacing) + tileSpacing) % tileSpacing;
+          let tileIndex = Math.floor(offset / tileSpacing) - 1;
+          for (let x = firstX - tileSpacing; x < WIDTH; x += tileSpacing, tileIndex++) {
+            if (tileIndex % 2 === 0) {
+              ctx.drawImage(image, x, y, width, height);
+            } else {
+              ctx.save();
+              ctx.translate(x + width, y);
+              ctx.scale(-1, 1);
+              ctx.drawImage(image, 0, 0, width, height);
+              ctx.restore();
+            }
           }
         }
 
         function drawHouse() {
-          const houseX = 150 - cameraX;
-          const houseWidth = HOUSE_HEIGHT * (1152 / 864);
+          const houseX = 220 - cameraX;
           const imageY = GROUND_Y - HOUSE_HEIGHT * 0.85;
-          ctx.drawImage(images.house, houseX, imageY, houseWidth, HOUSE_HEIGHT);
+          ctx.drawImage(images.house, houseX, imageY, HOUSE_WIDTH, HOUSE_HEIGHT);
         }
 
         function drawPlayer(now) {
@@ -181,8 +236,10 @@
 
         function render(now) {
           ctx.clearRect(0, 0, WIDTH, HEIGHT);
+          ctx.fillStyle = "#fff";
+          ctx.fillRect(0, 0, WIDTH, HEIGHT);
           for (const layer of layers) {
-            drawTiled(images[layer.key], layer.y, layer.width, layer.height, cameraX * layer.speed);
+            drawTiled(tileImages[layer.key], layer.y, layer.width, layer.height, cameraX * layer.speed);
           }
           drawHouse();
           drawPlayer(now);
@@ -255,7 +312,10 @@
           loadImage("ground", "bg_ground.png.jpg", true),
           loadImage("house", "obj_house.png.jpg", true),
           loadImage("hero", "hero_idle.png.jpg", true),
-        ]).then(() => requestAnimationFrame(frame)).catch((error) => {
+        ]).then(() => {
+          for (const layer of layers) tileImages[layer.key] = createFadedTile(images[layer.key]);
+          requestAnimationFrame(frame);
+        }).catch((error) => {
           console.error(error);
           document.querySelector("#rotate-hint").style.display = "grid";
           document.querySelector("#rotate-hint p").textContent = error.message;
