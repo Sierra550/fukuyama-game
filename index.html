@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
     <meta name="theme-color" content="#17251d">
     <link rel="icon" href="data:,">
-    <title>ステージ1 — 歩行テスト</title>
+    <title>福山異聞 — 第一章</title>
     <style>
       :root {
         color-scheme: dark;
@@ -13,313 +13,664 @@
         background: #101914;
         color: #fff;
       }
-
-      * {
-        box-sizing: border-box;
+      * { box-sizing: border-box; }
+      html, body {
+        width: 100%; height: 100%; margin: 0; overflow: hidden;
+        overscroll-behavior: none; touch-action: none;
       }
-
-      html,
       body {
-        width: 100%;
-        height: 100%;
-        margin: 0;
-        overflow: hidden;
-        overscroll-behavior: none;
-        touch-action: none;
+        display: grid; place-items: center;
+        background: radial-gradient(ellipse at 50% 42%, #25392b 0, #17251d 58%, #101914 100%);
       }
-
-      body {
-        display: grid;
-        place-items: center;
-        background:
-          radial-gradient(ellipse at 50% 42%, #25392b 0, #17251d 58%, #101914 100%);
-      }
-
       #game {
-        display: block;
-        width: min(100vw, 177.7778vh);
-        height: min(100vh, 56.25vw);
-        background: #6d8490;
-        box-shadow: 0 24px 80px #0008;
-        touch-action: none;
+        display: block; width: min(100vw, 177.7778vh); height: min(100vh, 56.25vw);
+        background: #879f9c; box-shadow: 0 24px 80px #0008; touch-action: none;
       }
-
       #rotate-hint {
-        position: fixed;
-        inset: 0;
-        z-index: 2;
-        display: none;
-        place-items: center;
-        padding: 2rem;
-        text-align: center;
-        background: #101914;
+        position: fixed; inset: 0; z-index: 2; display: none; place-items: center;
+        padding: 2rem; text-align: center; background: #101914;
       }
-
-      #rotate-hint p {
-        max-width: 24rem;
-        margin: 0;
-        font-size: clamp(1.2rem, 5vw, 2rem);
-        line-height: 1.6;
-      }
-
-      @media (orientation: portrait) {
-        #rotate-hint {
-          display: grid;
-        }
-      }
+      #rotate-hint p { max-width: 24rem; margin: 0; font-size: clamp(1.2rem, 5vw, 2rem); line-height: 1.6; }
+      @media (orientation: portrait) { #rotate-hint { display: grid; } }
     </style>
   </head>
   <body>
-    <canvas id="game" width="1920" height="1080" aria-label="ステージ1の歩行テスト"></canvas>
-    <div id="rotate-hint" role="status">
-      <p>横画面にしてゲームをお楽しみください<br>📱 ↻</p>
-    </div>
+    <canvas id="game" width="1920" height="1080" aria-label="福山異聞 第一章 横スクロールアクション"></canvas>
+    <div id="rotate-hint" role="status"><p>横画面にしてゲームをお楽しみください<br>📱 ↻</p></div>
     <script>
       (() => {
         "use strict";
-
-        const WIDTH = 1920;
-        const HEIGHT = 1080;
-        const GROUND_Y = 850;
-        const PLAYER_SCREEN_X = 576;
-        const PLAYER_SPEED = 420;
-        const GROUND_HEIGHT = 650;
-        const GROUND_WIDTH = GROUND_HEIGHT * (1344 / 756);
-        const PLAYER_SIZE = 390;
-        const HOUSE_WIDTH = 480;
-        const HOUSE_HEIGHT = HOUSE_WIDTH * (864 / 1152);
-        const TILE_FADE_WIDTH = 20;
-
+        const W = 1920, H = 1080, WORLD = 15000, FLOOR = 850, PLAYER_X = 614;
         const canvas = document.querySelector("#game");
         const ctx = canvas.getContext("2d", { alpha: false });
-        const keys = new Set();
-        const images = {};
-        const tileImages = {};
-        const layers = [
-          { key: "far", speed: 0.1, y: 0, width: WIDTH, height: HEIGHT },
-          { key: "mid", speed: 0.4, y: 0, width: WIDTH, height: HEIGHT },
-          { key: "ground", speed: 1, y: HEIGHT - GROUND_HEIGHT, width: GROUND_WIDTH, height: GROUND_HEIGHT },
+        const keys = new Set(), images = {};
+        const enemyTypes = [
+          { id: "bandit", name: "山賊", image: "enemy_bandit", hp: 75, damage: 12, score: 100, speed: 66, reach: 138, weight: 40, weapon: null, color: "#a94d34" },
+          { id: "spear", name: "槍兵", image: "enemy_spear", hp: 105, damage: 14, score: 160, speed: 54, reach: 250, weight: 25, weapon: "長槍", color: "#a9c2ad" },
+          { id: "kunoichi", name: "くノ一", image: "enemy_kunoichi", hp: 88, damage: 11, score: 210, speed: 112, reach: 550, weight: 15, weapon: "クナイ", color: "#b34d66" },
+          { id: "ninja", name: "忍び", image: "enemy_ninja", hp: 125, damage: 17, score: 280, speed: 122, reach: 160, weight: 12, weapon: "鎖鎌", color: "#44566e" },
+          { id: "samurai", name: "侍", image: "enemy_samurai", hp: 180, damage: 23, score: 420, speed: 70, reach: 178, weight: 8, weapon: "刀", color: "#d1ab5e" },
         ];
+        const weapons = {
+          "鍬": { one: 40, two: 58, reach: 172, speed: 1, color: "#d2c6a0" },
+          "刀": { one: 52, two: 76, reach: 205, speed: 1.08, color: "#eef3ed" },
+          "長槍": { one: 42, two: 64, reach: 285, speed: 0.93, color: "#d9c18b" },
+          "鎖鎌": { one: 45, two: 70, reach: 230, speed: 1.16, color: "#b7c6d6" },
+          "クナイ": { one: 36, two: 55, reach: 190, speed: 1.25, color: "#d5d7df" },
+        };
+        const imagesToLoad = [
+          ["far", "panorama_far.jpg", false], ["house", "part_house.jpg", true],
+          ["tree", "part_tree.jpg", true], ["grass", "part_grass.jpg", true],
+          ["ground", "bg_ground.png", true], ["hero", "hero_right.jpg", true],
+          ...enemyTypes.map(type => [type.image, `${type.image}.jpg`, true]),
+        ];
+        const rand = (min, max) => min + Math.random() * (max - min);
+        const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
+        const state = {
+          x: 680, facing: 1, hp: 100, fatigue: 0, overheated: false, score: 0,
+          weapon: "鍬", crouching: false, running: false, jumping: false, jumpY: 0,
+          walkTime: 0, attackTime: 0, attackLength: 0, attackCombo: 0, attackCharge: 0,
+          attackHeld: false, queuedAttack: false, queuedHeavy: false, attackHitIds: new Set(), invulnerable: 0,
+          cameraX: 0, enemies: [], drops: [], projectiles: [], effects: [],
+          joystick: null, activePointers: new Map(), lastFrame: 0, gameOver: false,
+          cleared: false, boss: null, message: "", messageTimer: 0,
+        };
 
-        let playerX = PLAYER_SCREEN_X;
-        let cameraX = 0;
-        let facing = 1;
-        let walkTime = 0;
-        let touchDirection = 0;
-        let touchStartX = 0;
-        let lastFrame = 0;
+        function imageCandidates(name) {
+          const candidates = [];
+          if (name.endsWith(".png")) candidates.push(`${name}.jpg`, name);
+          else if (name.endsWith(".jpg")) candidates.push(`${name}.jpg`, name, `${name.slice(0, -4)}.png.jpg`);
+          else candidates.push(name);
+          return [...new Set(candidates)];
+        }
 
-        function loadImage(key, source, removeWhite) {
+        function loadImage(key, name, removeWhite) {
           return new Promise((resolve, reject) => {
-            const image = new Image();
-            image.onload = () => {
-              if (!removeWhite) {
-                images[key] = image;
-                resolve();
+            const candidates = imageCandidates(name);
+            let index = 0;
+            const tryNext = () => {
+              if (index >= candidates.length) {
+                reject(new Error(`画像を読み込めません: ${name}`));
                 return;
               }
-
-              const processed = document.createElement("canvas");
-              processed.width = image.naturalWidth;
-              processed.height = image.naturalHeight;
-              const processedContext = processed.getContext("2d", { willReadFrequently: true });
-              processedContext.drawImage(image, 0, 0);
-              const pixels = processedContext.getImageData(0, 0, processed.width, processed.height);
-              const transparent = new Uint8Array(processed.width * processed.height);
-              for (let i = 0; i < pixels.data.length; i += 4) {
-                const red = pixels.data[i];
-                const green = pixels.data[i + 1];
-                const blue = pixels.data[i + 2];
-                const brightness = Math.max(red, green, blue);
-                const darkness = Math.min(red, green, blue);
-                if (red >= 210 && green >= 210 && blue >= 210 && brightness - darkness <= 25) {
-                  pixels.data[i + 3] = 0;
-                  transparent[i / 4] = 1;
+              const image = new Image();
+              image.onload = () => {
+                if (!removeWhite) {
+                  images[key] = image;
+                  resolve();
+                  return;
                 }
-              }
-              for (let y = 0; y < processed.height; y++) {
-                for (let x = 0; x < processed.width; x++) {
-                  const index = y * processed.width + x;
-                  if (transparent[index]) continue;
-                  let hasTransparentNeighbor = false;
-                  for (let neighborY = Math.max(0, y - 1); neighborY <= Math.min(processed.height - 1, y + 1); neighborY++) {
-                    for (let neighborX = Math.max(0, x - 1); neighborX <= Math.min(processed.width - 1, x + 1); neighborX++) {
-                      if ((neighborX !== x || neighborY !== y) &&
-                          transparent[neighborY * processed.width + neighborX]) {
-                        hasTransparentNeighbor = true;
+                const processed = document.createElement("canvas");
+                processed.width = image.naturalWidth;
+                processed.height = image.naturalHeight;
+                const pctx = processed.getContext("2d", { willReadFrequently: true });
+                pctx.drawImage(image, 0, 0);
+                const pixels = pctx.getImageData(0, 0, processed.width, processed.height);
+                const transparent = new Uint8Array(processed.width * processed.height);
+                for (let i = 0; i < pixels.data.length; i += 4) {
+                  const r = pixels.data[i], g = pixels.data[i + 1], b = pixels.data[i + 2];
+                  if (r >= 210 && g >= 210 && b >= 210 && Math.max(r, g, b) - Math.min(r, g, b) <= 25) {
+                    pixels.data[i + 3] = 0;
+                    transparent[i >> 2] = 1;
+                  }
+                }
+                for (let y = 0; y < processed.height; y++) {
+                  for (let x = 0; x < processed.width; x++) {
+                    const i = y * processed.width + x;
+                    if (transparent[i]) continue;
+                    let edge = false;
+                    for (let ny = Math.max(0, y - 1); ny <= Math.min(processed.height - 1, y + 1) && !edge; ny++) {
+                      for (let nx = Math.max(0, x - 1); nx <= Math.min(processed.width - 1, x + 1); nx++) {
+                        if ((nx !== x || ny !== y) && transparent[ny * processed.width + nx]) { edge = true; break; }
                       }
                     }
+                    if (edge) {
+                      const pixel = i * 4;
+                      pixels.data[pixel + 3] = Math.round(pixels.data[pixel + 3] * 0.48);
+                    }
                   }
-                  if (hasTransparentNeighbor) pixels.data[index * 4 + 3] *= 0.5;
                 }
-              }
-              processedContext.putImageData(pixels, 0, 0);
-              images[key] = processed;
-              resolve();
+                pctx.putImageData(pixels, 0, 0);
+                images[key] = processed;
+                resolve();
+              };
+              image.onerror = tryNext;
+              image.src = candidates[index++];
             };
-            image.onerror = () => reject(new Error(`画像を読み込めません: ${source}`));
-            image.src = source;
+            tryNext();
           });
         }
 
-        function createFadedTile(image) {
-          const tile = document.createElement("canvas");
-          tile.width = image.naturalWidth || image.width;
-          tile.height = image.naturalHeight || image.height;
-          const tileContext = tile.getContext("2d", { willReadFrequently: true });
-          tileContext.drawImage(image, 0, 0);
-          const pixels = tileContext.getImageData(0, 0, tile.width, tile.height);
-          for (let y = 0; y < tile.height; y++) {
-            for (let x = 0; x < tile.width; x++) {
-              const edgeDistance = Math.min(x, tile.width - 1 - x);
-              if (edgeDistance < TILE_FADE_WIDTH) {
-                pixels.data[(y * tile.width + x) * 4 + 3] *= edgeDistance / (TILE_FADE_WIDTH - 1);
-              }
+        function chooseEnemy(progress) {
+          const weights = enemyTypes.map((type, index) => type.weight * (index < 2 ? 1.4 - progress * 0.7 : 0.55 + progress * 1.4));
+          let value = Math.random() * weights.reduce((sum, weight) => sum + weight, 0);
+          for (let i = 0; i < enemyTypes.length; i++) {
+            value -= weights[i];
+            if (value <= 0) return enemyTypes[i];
+          }
+          return enemyTypes[0];
+        }
+
+        function makeEnemy(type, x, boss = false) {
+          const scale = boss ? 1.3 : 1;
+          const enemy = {
+            id: `${type.id}-${Math.round(x)}-${Math.random()}`, type, x, hp: Math.round(type.hp * (boss ? 7 : 1)),
+            maxHp: Math.round(type.hp * (boss ? 7 : 1)), facing: -1, timer: rand(0.5, 1.8),
+            attack: 0, state: "idle", move: 0, hit: 0, bob: rand(0, 6.28), boss, scale,
+            cooldown: rand(0.4, 1.2), defeated: false,
+          };
+          return enemy;
+        }
+
+        function createStage() {
+          for (let i = 0; i < 28; i++) {
+            const x = 1600 + i * 450 + rand(-90, 90);
+            state.enemies.push(makeEnemy(chooseEnemy((x - 1600) / (13500 - 1600)), x));
+          }
+          state.boss = makeEnemy(enemyTypes[0], 14200, true);
+          state.boss.name = "山賊の頭";
+          state.enemies.push(state.boss);
+          const treeParts = [];
+          for (let i = 0; i < 50; i++) {
+            treeParts.push({ x: 500 + (14300 / 49) * i + rand(-100, 100), scale: rand(0.5, 1.05), flip: Math.random() < 0.5, y: rand(320, 485) });
+          }
+          state.trees = treeParts.sort((a, b) => a.x - b.x);
+          state.grasses = [];
+          for (let x = -100; x < WORLD + 300; x += rand(170, 310)) {
+            state.grasses.push({ x, scale: rand(0.48, 0.88), flip: Math.random() < 0.5 });
+          }
+        }
+
+        function notify(text) { state.message = text; state.messageTimer = 2; }
+        function addEffect(x, y, text, color = "#fff0b2", size = 34) {
+          state.effects.push({ x, y, text, color, size, life: 0.65, max: 0.65 });
+        }
+
+        function triggerAttack(heavy = false) {
+          if (state.gameOver || state.cleared || state.jumping) return;
+          if (state.attackTime > 0) {
+            state.queuedAttack = true;
+            state.queuedHeavy = state.queuedHeavy || heavy;
+            return;
+          }
+          state.fatigue = clamp(state.fatigue + (heavy ? 22 : 13), 0, 100);
+          state.overheated = state.fatigue >= 100;
+          state.attackCombo = (state.attackCombo + 1) % 3;
+          const stage = state.attackCombo === 0 ? 2 : 1;
+          const weapon = weapons[state.weapon];
+          state.attackLength = (heavy ? 0.72 : stage === 2 ? 0.46 : 0.34) / weapon.speed * (state.overheated ? 2 : 1);
+          state.attackTime = state.attackLength;
+          state.attackHitIds.clear();
+          state.attackCharge = 0;
+          for (const enemy of state.enemies) {
+            if (enemy.hp <= 0) continue;
+            const delta = enemy.x - state.x;
+            if (Math.abs(delta) > weapon.reach + (heavy ? 80 : 0) || Math.sign(delta || 1) !== state.facing) continue;
+            const damage = (heavy ? weapon.two * 2 : stage === 2 ? weapon.two : weapon.one) * (enemy.boss ? 0.8 : 1);
+            if (enemy.type.id === "samurai" && Math.random() < 0.28 && !heavy) {
+              enemy.state = "guard";
+              enemy.timer = 0.45;
+              addEffect(enemy.x, FLOOR - 180, "弾き!", "#c5e8ff", 34);
+              continue;
             }
-          }
-          tileContext.putImageData(pixels, 0, 0);
-          return tile;
-        }
-
-        function drawTiled(image, y, width, height, offset) {
-          const overlap = TILE_FADE_WIDTH * width / image.width;
-          const tileSpacing = width - overlap;
-          const firstX = -((offset % tileSpacing) + tileSpacing) % tileSpacing;
-          let tileIndex = Math.floor(offset / tileSpacing) - 1;
-          for (let x = firstX - tileSpacing; x < WIDTH; x += tileSpacing, tileIndex++) {
-            if (tileIndex % 2 === 0) {
-              ctx.drawImage(image, x, y, width, height);
-            } else {
-              ctx.save();
-              ctx.translate(x + width, y);
-              ctx.scale(-1, 1);
-              ctx.drawImage(image, 0, 0, width, height);
-              ctx.restore();
-            }
+            enemy.hp -= damage;
+            enemy.hit = 0.25;
+            enemy.state = "hurt";
+            enemy.x += Math.sign(delta || 1) * 26;
+            state.attackHitIds.add(enemy.id);
+            addEffect(enemy.x, FLOOR - 190, heavy ? "強撃!" : stage === 2 ? "②" : "①", weapon.color, heavy ? 52 : 36);
+            if (enemy.hp <= 0) defeatEnemy(enemy);
           }
         }
 
-        function drawHouse() {
-          const houseX = 220 - cameraX;
-          const imageY = GROUND_Y - HOUSE_HEIGHT * 0.85;
-          ctx.drawImage(images.house, houseX, imageY, HOUSE_WIDTH, HOUSE_HEIGHT);
-        }
-
-        function drawPlayer(now) {
-          const walking = touchDirection !== 0 || keys.has("ArrowLeft") || keys.has("a") || keys.has("A") ||
-            keys.has("ArrowRight") || keys.has("d") || keys.has("D");
-          const bob = walking ? Math.sin(walkTime * 12) * 7 : Math.sin(now / 700) * 2;
-          const tilt = walking ? Math.sin(walkTime * 12) * 0.045 : 0;
-
-          ctx.save();
-          ctx.translate(PLAYER_SCREEN_X, GROUND_Y - PLAYER_SIZE / 2 + bob);
-          ctx.rotate(tilt * facing);
-          ctx.scale(facing, 1);
-          ctx.drawImage(images.hero, -PLAYER_SIZE / 2, -PLAYER_SIZE / 2, PLAYER_SIZE, PLAYER_SIZE);
-          ctx.restore();
-        }
-
-        function drawHud() {
-          ctx.save();
-          ctx.fillStyle = "#132016c9";
-          ctx.beginPath();
-          ctx.roundRect(42, 38, 390, 102, 24);
-          ctx.fill();
-          ctx.fillStyle = "#f4e4b7";
-          ctx.font = "700 30px system-ui, sans-serif";
-          ctx.fillText("STAGE 01", 70, 82);
-          ctx.fillStyle = "#ffffffd9";
-          ctx.font = "22px system-ui, sans-serif";
-          ctx.fillText("歩行テスト  ·  ← → / A D", 70, 118);
-          ctx.restore();
-        }
-
-        function render(now) {
-          ctx.clearRect(0, 0, WIDTH, HEIGHT);
-          ctx.fillStyle = "#fff";
-          ctx.fillRect(0, 0, WIDTH, HEIGHT);
-          for (const layer of layers) {
-            drawTiled(tileImages[layer.key], layer.y, layer.width, layer.height, cameraX * layer.speed);
+        function defeatEnemy(enemy) {
+          if (enemy.defeated) return;
+          enemy.defeated = true;
+          state.score += enemy.type.score * (enemy.boss ? 5 : 1);
+          if (enemy.boss) {
+            state.cleared = true;
+            notify("山賊の頭を倒した！");
+            addEffect(enemy.x, FLOOR - 250, "STAGE CLEAR!", "#ffe79c", 58);
+            return;
           }
-          drawHouse();
-          drawPlayer(now);
-          drawHud();
-        }
-
-        function frame(now) {
-          const delta = lastFrame === 0 ? 0 : Math.min((now - lastFrame) / 1000, 0.05);
-          lastFrame = now;
-          const left = keys.has("ArrowLeft") || keys.has("a") || keys.has("A");
-          const right = keys.has("ArrowRight") || keys.has("d") || keys.has("D");
-          const direction = (right ? 1 : 0) - (left ? 1 : 0) || touchDirection;
-          if (direction !== 0) {
-            playerX += direction * PLAYER_SPEED * delta;
-            facing = direction;
-            walkTime += delta;
+          const roll = Math.random();
+          if (roll < 0.60) state.drops.push({ x: enemy.x, kind: "coin", label: "銭", value: 80, bob: rand(0, 6) });
+          else if (roll < 0.85) state.drops.push({ x: enemy.x, kind: "heal", label: "薬", value: 25, bob: rand(0, 6) });
+          else {
+            const weapon = enemy.type.weapon || ["刀", "長槍", "鎖鎌", "クナイ"][Math.floor(Math.random() * 4)];
+            state.drops.push({ x: enemy.x, kind: "weapon", label: weapon, weapon, bob: rand(0, 6) });
           }
-          cameraX = playerX - PLAYER_SCREEN_X;
-          render(now);
-          requestAnimationFrame(frame);
         }
 
-        function pointerPosition(event) {
-          const bounds = canvas.getBoundingClientRect();
+        function useEquipment() {
+          const drop = state.drops.find(item => item.kind === "weapon" && Math.abs(item.x - state.x) < 150);
+          if (!drop) return;
+          state.weapon = drop.weapon;
+          state.drops = state.drops.filter(item => item !== drop);
+          notify(`${state.weapon}を装備した`);
+        }
+
+        function jump() {
+          if (state.jumping || state.gameOver || state.cleared || state.crouching) return;
+          state.jumping = true;
+          state.jumpY = 0;
+          state.fatigue = clamp(state.fatigue + 12, 0, 100);
+          state.overheated = state.fatigue >= 100;
+        }
+
+        function buttonRects() {
+          const size = 132, gap = 22, right = W - 46, bottom = H - 42;
           return {
-            x: (event.clientX - bounds.left) * WIDTH / bounds.width,
-            y: (event.clientY - bounds.top) * HEIGHT / bounds.height,
+            attack: { x: right - size, y: bottom - size, w: size, h: size },
+            equip: { x: right - size * 2 - gap, y: bottom - size, w: size, h: size },
+            run: { x: right - size, y: bottom - size * 2 - gap, w: size, h: size },
+            jump: { x: right - size * 2 - gap, y: bottom - size * 2 - gap, w: size, h: size },
           };
         }
+        function hitRect(point, rect) {
+          return point.x >= rect.x && point.x <= rect.x + rect.w && point.y >= rect.y && point.y <= rect.y + rect.h;
+        }
+        function pointerPosition(event) {
+          const bounds = canvas.getBoundingClientRect();
+          return { x: (event.clientX - bounds.left) * W / bounds.width, y: (event.clientY - bounds.top) * H / bounds.height };
+        }
 
-        canvas.addEventListener("pointerdown", (event) => {
-          const point = pointerPosition(event);
-          if (point.x >= WIDTH / 2) return;
-          event.preventDefault();
+        canvas.addEventListener("pointerdown", event => {
+          const point = pointerPosition(event), buttons = buttonRects();
           canvas.setPointerCapture(event.pointerId);
-          touchStartX = point.x;
-          touchDirection = point.x < WIDTH / 4 ? -1 : 1;
+          if (point.x >= W / 2) {
+            const entry = Object.entries(buttons).find(([, rect]) => hitRect(point, rect));
+            if (!entry) return;
+            const [action] = entry;
+            state.activePointers.set(event.pointerId, action);
+            if (action === "attack") {
+              state.attackHeld = true;
+              state.attackCharge = 0;
+            } else if (action === "equip") useEquipment();
+            else if (action === "jump") jump();
+            else if (action === "run") state.running = true;
+            event.preventDefault();
+            return;
+          }
+          state.activePointers.set(event.pointerId, "stick");
+          state.joystick = { startX: point.x, startY: point.y, dx: 0, dy: 0 };
+          event.preventDefault();
         });
-
-        canvas.addEventListener("pointermove", (event) => {
-          if (!canvas.hasPointerCapture(event.pointerId)) return;
-          const point = pointerPosition(event);
-          const difference = point.x - touchStartX;
-          if (Math.abs(difference) > 24) touchDirection = Math.sign(difference);
+        canvas.addEventListener("pointermove", event => {
+          if (!state.activePointers.has(event.pointerId)) return;
+          const point = pointerPosition(event), action = state.activePointers.get(event.pointerId);
+          if (action === "stick" && state.joystick) {
+            state.joystick.dx = clamp(point.x - state.joystick.startX, -120, 120);
+            state.joystick.dy = clamp(point.y - state.joystick.startY, -120, 120);
+          }
         });
-
         function releasePointer(event) {
+          const action = state.activePointers.get(event.pointerId);
+          if (action === "attack" && state.attackHeld) {
+            state.attackHeld = false;
+            if (state.attackCharge < 0.45) triggerAttack(false);
+          }
+          if (action === "run") state.running = false;
+          if (action === "stick") state.joystick = null;
+          state.activePointers.delete(event.pointerId);
           if (canvas.hasPointerCapture(event.pointerId)) canvas.releasePointerCapture(event.pointerId);
-          touchDirection = 0;
         }
         canvas.addEventListener("pointerup", releasePointer);
         canvas.addEventListener("pointercancel", releasePointer);
-        canvas.addEventListener("contextmenu", (event) => event.preventDefault());
-
-        window.addEventListener("keydown", (event) => {
-          if (["ArrowLeft", "ArrowRight", "a", "A", "d", "D"].includes(event.key)) {
-            event.preventDefault();
-            keys.add(event.key);
+        canvas.addEventListener("contextmenu", event => event.preventDefault());
+        window.addEventListener("keydown", event => {
+          const key = event.key.toLowerCase();
+          if (["arrowleft", "arrowright", "arrowup", "arrowdown", " ", "shift"].includes(key)) event.preventDefault();
+          keys.add(key);
+          if (key === " " || key === "arrowup" || key === "w") jump();
+          if (key === "j" && !state.attackHeld) { state.attackHeld = true; state.attackCharge = 0; }
+          if (key === "e") useEquipment();
+          if (key === "shift") state.running = true;
+          if (key === "enter" && (state.gameOver || state.cleared)) location.reload();
+        });
+        window.addEventListener("keyup", event => {
+          const key = event.key.toLowerCase();
+          keys.delete(key);
+          if (key === "shift") state.running = false;
+          if (key === "j" && state.attackHeld) {
+            state.attackHeld = false;
+            if (state.attackCharge < 0.45) triggerAttack(false);
           }
         });
-        window.addEventListener("keyup", (event) => keys.delete(event.key));
         window.addEventListener("blur", () => {
-          keys.clear();
-          touchDirection = 0;
+          keys.clear(); state.joystick = null; state.activePointers.clear(); state.attackHeld = false; state.running = false;
         });
 
-        Promise.all([
-          loadImage("far", "bg_far.png.jpg", false),
-          loadImage("mid", "bg_mid.png.jpg", true),
-          loadImage("ground", "bg_ground.png.jpg", true),
-          loadImage("house", "obj_house.png.jpg", true),
-          loadImage("hero", "hero_idle.png.jpg", true),
-        ]).then(() => {
-          for (const layer of layers) tileImages[layer.key] = createFadedTile(images[layer.key]);
+        function updatePlayer(dt) {
+          if (state.gameOver || state.cleared) return;
+          const slow = state.overheated ? 0.5 : 1;
+          const keyLeft = keys.has("arrowleft") || keys.has("a");
+          const keyRight = keys.has("arrowright") || keys.has("d");
+          const stick = state.joystick;
+          const direction = ((keyRight ? 1 : 0) - (keyLeft ? 1 : 0)) || (stick && Math.abs(stick.dx) > 20 ? Math.sign(stick.dx) : 0);
+          state.crouching = keys.has("arrowdown") || keys.has("s") || Boolean(stick && stick.dy > 42);
+          const running = state.running && direction !== 0;
+          const speed = (running ? 610 : 370) * slow;
+          if (direction && state.attackTime <= 0) {
+            state.x = clamp(state.x + direction * speed * dt, 0, WORLD - 250);
+            state.facing = direction;
+            state.walkTime += dt * (running ? 1.6 : 1);
+            if (running) state.fatigue = clamp(state.fatigue + 23 * dt, 0, 100);
+          }
+          if (!running && !state.attackHeld) state.fatigue = Math.max(0, state.fatigue - (state.overheated ? 8 : 14) * dt);
+          if (state.overheated && state.fatigue <= 0) state.overheated = false;
+          if (state.attackHeld) {
+            state.attackCharge += dt;
+            if (state.attackCharge >= 0.65) {
+              state.attackHeld = false;
+              triggerAttack(true);
+            }
+          }
+          if (state.jumping) {
+            state.jumpY += dt * (state.overheated ? 1.25 : 2.5);
+            if (state.jumpY >= Math.PI) { state.jumping = false; state.jumpY = 0; }
+          }
+          state.attackTime = Math.max(0, state.attackTime - dt);
+          if (state.attackTime === 0 && state.queuedAttack) {
+            const heavy = state.queuedHeavy;
+            state.queuedAttack = false;
+            state.queuedHeavy = false;
+            triggerAttack(heavy);
+          }
+          state.invulnerable = Math.max(0, state.invulnerable - dt);
+          state.cameraX = clamp(state.x - PLAYER_X, 0, WORLD - W);
+          if (state.messageTimer > 0) state.messageTimer -= dt;
+        }
+
+        function enemyAttack(enemy) {
+          if (enemy.type.id === "kunoichi" && Math.abs(enemy.x - state.x) > 220) {
+            state.projectiles.push({ x: enemy.x, y: FLOOR - 200, vx: (state.x < enemy.x ? -1 : 1) * 420, damage: enemy.type.damage, kind: "クナイ", life: 2 });
+            addEffect(enemy.x, FLOOR - 230, "投擲", "#ed9ab2", 26);
+          } else {
+            const reach = enemy.type.reach;
+            if (Math.abs(enemy.x - state.x) < reach + 30 && state.invulnerable <= 0 && !state.jumping) {
+              state.hp = Math.max(0, state.hp - enemy.type.damage);
+              state.invulnerable = 0.8;
+              addEffect(state.x, FLOOR - 210, " -" + enemy.type.damage, "#ff987c", 34);
+              if (state.hp <= 0) state.gameOver = true;
+            }
+            if (enemy.type.id === "bandit") addEffect(enemy.x, FLOOR - 260, "雄叫び!", "#ffb46b", 38);
+            if (enemy.type.id === "spear") addEffect(enemy.x, FLOOR - 205, "突き!", "#d5f1d5", 32);
+            if (enemy.type.id === "ninja") addEffect(enemy.x, FLOOR - 210, "回転斬り!", "#a7d8fc", 30);
+            if (enemy.type.id === "samurai") addEffect(enemy.x, FLOOR - 220, "袈裟斬り!", "#ffe09b", 32);
+          }
+        }
+
+        function updateEnemies(dt) {
+          for (const enemy of state.enemies) {
+            if (enemy.hp <= 0) continue;
+            enemy.timer -= dt;
+            enemy.cooldown -= dt;
+            enemy.hit = Math.max(0, enemy.hit - dt);
+            enemy.bob += dt * (enemy.type.id === "ninja" || enemy.type.id === "kunoichi" ? 8 : 3);
+            const distance = state.x - enemy.x, absolute = Math.abs(distance);
+            enemy.facing = distance < 0 ? -1 : 1;
+            if (enemy.timer <= 0) {
+              if (enemy.type.id === "bandit") enemy.state = absolute < 700 ? "charge" : "wander";
+              else if (enemy.type.id === "spear") enemy.state = absolute < 370 ? "standoff" : "approach";
+              else if (enemy.type.id === "kunoichi") enemy.state = absolute < 350 ? "retreat" : absolute < 750 ? "throw" : "approach";
+              else if (enemy.type.id === "ninja") enemy.state = absolute < 260 ? "spin" : "approach";
+              else enemy.state = absolute < 240 ? "slash" : "approach";
+              enemy.timer = enemy.boss ? rand(0.75, 1.25) : rand(0.7, 1.4);
+            }
+            if (enemy.hit > 0 || enemy.state === "guard") {
+              if (enemy.state === "guard" && enemy.timer <= 0) enemy.state = "idle";
+              continue;
+            }
+            if (enemy.state === "wander") enemy.x += Math.sin(enemy.bob) * enemy.type.speed * 0.35 * dt;
+            else if (enemy.state === "charge" || enemy.state === "approach") {
+              enemy.x += enemy.facing * enemy.type.speed * (enemy.state === "charge" ? 2.2 : 1) * dt;
+              if (absolute <= enemy.type.reach + 20 && enemy.cooldown <= 0) {
+                enemyAttack(enemy);
+                enemy.cooldown = enemy.boss ? 1.1 : 1.6;
+                enemy.state = "attack";
+              }
+            } else if (enemy.state === "standoff") {
+              if (absolute < 190) enemy.x -= enemy.facing * enemy.type.speed * dt;
+              else if (absolute > 260) enemy.x += enemy.facing * enemy.type.speed * dt;
+              if (absolute >= 155 && absolute < 320 && enemy.cooldown <= 0) {
+                enemyAttack(enemy); enemy.cooldown = 1.55;
+              }
+            } else if (enemy.state === "retreat") {
+              enemy.x -= enemy.facing * enemy.type.speed * 1.35 * dt;
+              if (enemy.cooldown <= 0 && absolute < 700) { enemyAttack(enemy); enemy.cooldown = 2; }
+            } else if (enemy.state === "throw") {
+              if (enemy.cooldown <= 0) { enemyAttack(enemy); enemy.cooldown = 2.2; }
+            } else if (enemy.state === "spin") {
+              enemy.x += enemy.facing * enemy.type.speed * dt;
+              if (enemy.cooldown <= 0) { enemyAttack(enemy); enemy.cooldown = 1.6; }
+            } else if (enemy.state === "slash") {
+              if (absolute < 220 && enemy.cooldown <= 0) { enemyAttack(enemy); enemy.cooldown = 1.8; }
+              else enemy.x += enemy.facing * enemy.type.speed * 0.5 * dt;
+            }
+            enemy.x = clamp(enemy.x, 200, WORLD - 150);
+            if (enemy.boss && absolute < 750) enemy.state = absolute > 300 ? "approach" : enemy.state;
+          }
+          for (const projectile of state.projectiles) {
+            projectile.x += projectile.vx * dt;
+            projectile.life -= dt;
+            if (Math.abs(projectile.x - state.x) < 50 && projectile.life > 0 && state.invulnerable <= 0 && !state.jumping) {
+              state.hp = Math.max(0, state.hp - projectile.damage);
+              state.invulnerable = 0.65;
+              projectile.life = 0;
+              addEffect(state.x, FLOOR - 190, " -" + projectile.damage, "#ff92aa", 30);
+              if (state.hp <= 0) state.gameOver = true;
+            }
+          }
+          state.projectiles = state.projectiles.filter(projectile => projectile.life > 0);
+        }
+
+        function updateDrops(dt) {
+          for (const drop of state.drops) {
+            drop.bob += dt * 3;
+            if (drop.kind !== "weapon" && Math.abs(drop.x - state.x) < 95) {
+              if (drop.kind === "coin") state.score += drop.value;
+              else state.hp = Math.min(100, state.hp + drop.value);
+              drop.collected = true;
+            }
+          }
+          state.drops = state.drops.filter(drop => !drop.collected);
+          for (const effect of state.effects) effect.life -= dt;
+          state.effects = state.effects.filter(effect => effect.life > 0);
+        }
+
+        function update(dt) {
+          updatePlayer(dt);
+          if (!state.cleared) updateEnemies(dt);
+          updateDrops(dt);
+        }
+
+        function worldX(x, parallax = 1) { return x - state.cameraX * parallax; }
+        function drawImageFit(image, x, y, width, height, flip = false) {
+          if (!image) return;
+          ctx.save();
+          if (flip) { ctx.translate(x + width, 0); ctx.scale(-1, 1); ctx.drawImage(image, 0, y, width, height); }
+          else ctx.drawImage(image, x, y, width, height);
+          ctx.restore();
+        }
+        function drawBackground() {
+          ctx.fillStyle = "#90a7a0"; ctx.fillRect(0, 0, W, H);
+          const far = images.far;
+          if (far) {
+            const width = far.width * H / far.height;
+            const x = -state.cameraX * 0.04;
+            ctx.drawImage(far, x, 0, width, H);
+          }
+          for (const tree of state.trees) {
+            const width = 300 * tree.scale, height = 410 * tree.scale;
+            drawImageFit(images.tree, worldX(tree.x, 0.45) - width / 2, tree.y, width, height, tree.flip);
+          }
+          const groundY = FLOOR - 316, groundHeight = 430;
+          ctx.fillStyle = "#453d2d"; ctx.fillRect(0, FLOOR + 10, W, H - FLOOR - 10);
+          const ground = images.ground;
+          if (ground) {
+            const tileWidth = groundHeight * ground.width / ground.height;
+            const offset = -(state.cameraX % tileWidth);
+            for (let x = offset - tileWidth; x < W + tileWidth; x += tileWidth) {
+              ctx.drawImage(ground, x, groundY, tileWidth, groundHeight);
+            }
+          }
+          for (const x of [80]) {
+            const houseWidth = 620, houseHeight = houseWidth * 864 / 1152;
+            drawImageFit(images.house, worldX(x) - houseWidth * 0.15, FLOOR - houseHeight * 0.88, houseWidth, houseHeight);
+          }
+          for (const grass of state.grasses) {
+            const width = 250 * grass.scale, height = width * 756 / 1344;
+            drawImageFit(images.grass, worldX(grass.x) - width / 2, FLOOR - height * 0.72, width, height, grass.flip);
+          }
+          const gradient = ctx.createLinearGradient(0, FLOOR - 30, 0, FLOOR + 12);
+          gradient.addColorStop(0, "#70634400"); gradient.addColorStop(0.35, "#746341d9"); gradient.addColorStop(1, "#443c2a");
+          ctx.fillStyle = gradient; ctx.fillRect(0, FLOOR - 30, W, 65);
+        }
+
+        function drawActor(image, x, y, width, height, facing, bob, opacity = 1, glow = null) {
+          ctx.save();
+          ctx.globalAlpha = opacity;
+          if (glow) { ctx.shadowColor = glow; ctx.shadowBlur = 35; }
+          ctx.translate(x, y + bob);
+          ctx.scale(facing, 1);
+          ctx.drawImage(image, -width / 2, -height, width, height);
+          ctx.restore();
+        }
+        function drawActors() {
+          for (const enemy of state.enemies) {
+            if (enemy.hp <= 0) continue;
+            const image = images[enemy.type.image], width = (enemy.boss ? 390 : 260) * enemy.scale;
+            const height = (enemy.boss ? 520 : 345) * enemy.scale;
+            const screenX = worldX(enemy.x);
+            if (screenX < -500 || screenX > W + 500) continue;
+            const aura = enemy.boss ? "#a40d20" : null;
+            if (enemy.boss) {
+              ctx.save(); ctx.globalAlpha = 0.32 + Math.sin(performance.now() / 130) * 0.08;
+              ctx.fillStyle = "#a20e1e"; ctx.beginPath(); ctx.ellipse(screenX, FLOOR - 130, 145, 210, 0, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+            }
+            drawActor(image, screenX, FLOOR + (enemy.type.id === "ninja" ? Math.sin(enemy.bob) * 5 : 0), width, height, enemy.facing, Math.sin(enemy.bob) * 4, enemy.hit ? 0.7 : 1, aura);
+            if (enemy.hp < enemy.maxHp || enemy.boss) drawBar(screenX - 95, FLOOR - height - 38, 190, 14, enemy.hp / enemy.maxHp, enemy.boss ? "#bd1d32" : "#cf5844");
+          }
+          const playerImage = images.hero;
+          const bob = state.jumping ? -Math.sin(state.jumpY) * 145 : state.crouching ? 35 : (state.walkTime ? Math.sin(state.walkTime * 12) * 7 : 0);
+          const playerHeight = state.crouching ? 300 : 390;
+          const shake = state.attackTime > 0 ? Math.sin((state.attackLength - state.attackTime) * 26) * 0.045 : 0;
+          ctx.save();
+          ctx.translate(PLAYER_X, FLOOR + bob - playerHeight);
+          if (state.attackTime > 0) ctx.rotate(shake * state.facing);
+          ctx.scale(state.facing, 1);
+          if (state.invulnerable > 0 && Math.floor(performance.now() / 80) % 2 === 0) ctx.globalAlpha = 0.55;
+          ctx.drawImage(playerImage, -195, 0, 390, playerHeight);
+          if (state.attackTime > 0) {
+            const progress = 1 - state.attackTime / state.attackLength;
+            ctx.strokeStyle = state.attackLength > 0.55 ? "#fff1aa" : "#d8edf3";
+            ctx.lineWidth = state.attackLength > 0.55 ? 28 : 17;
+            ctx.globalAlpha = 0.85 * (1 - progress * 0.7);
+            ctx.beginPath(); ctx.arc(165, 215, 105 + progress * 90, -1.3, 1.2); ctx.stroke();
+          }
+          ctx.restore();
+        }
+        function drawBar(x, y, width, height, value, color) {
+          ctx.fillStyle = "#161b18dd"; ctx.beginPath(); ctx.roundRect(x, y, width, height, height / 2); ctx.fill();
+          ctx.fillStyle = color; ctx.beginPath(); ctx.roundRect(x + 3, y + 3, Math.max(0, (width - 6) * clamp(value, 0, 1)), height - 6, (height - 6) / 2); ctx.fill();
+        }
+        function drawDrops() {
+          for (const drop of state.drops) {
+            const x = worldX(drop.x), y = FLOOR - 40 - Math.sin(drop.bob) * 12;
+            if (x < -80 || x > W + 80) continue;
+            ctx.save();
+            ctx.fillStyle = drop.kind === "coin" ? "#f3cf61" : drop.kind === "heal" ? "#76d79e" : "#d7e2ea";
+            ctx.shadowColor = ctx.fillStyle; ctx.shadowBlur = 20;
+            ctx.beginPath(); ctx.arc(x, y, 24, 0, Math.PI * 2); ctx.fill();
+            ctx.shadowBlur = 0; ctx.fillStyle = "#172018"; ctx.font = "bold 20px system-ui"; ctx.textAlign = "center"; ctx.fillText(drop.kind === "weapon" ? "武" : drop.kind === "heal" ? "+" : "銭", x, y + 7);
+            ctx.restore();
+          }
+          for (const projectile of state.projectiles) {
+            const x = worldX(projectile.x);
+            ctx.save(); ctx.translate(x, projectile.y); ctx.rotate(-0.5);
+            ctx.fillStyle = "#e5e9ed"; ctx.fillRect(-28, -5, 56, 10);
+            ctx.fillStyle = "#cf617d"; ctx.beginPath(); ctx.moveTo(25, 0); ctx.lineTo(40, -8); ctx.lineTo(40, 8); ctx.fill(); ctx.restore();
+          }
+          for (const effect of state.effects) {
+            const alpha = effect.life / effect.max;
+            ctx.save(); ctx.globalAlpha = alpha; ctx.fillStyle = effect.color;
+            ctx.font = `900 ${effect.size}px system-ui, sans-serif`; ctx.textAlign = "center";
+            ctx.shadowColor = "#20160d"; ctx.shadowBlur = 9;
+            ctx.fillText(effect.text, worldX(effect.x), effect.y - (1 - alpha) * 70); ctx.restore();
+          }
+        }
+        function drawPanel(x, y, w, h) {
+          ctx.fillStyle = "#142019d9"; ctx.beginPath(); ctx.roundRect(x, y, w, h, 22); ctx.fill();
+          ctx.strokeStyle = "#efddb144"; ctx.lineWidth = 2; ctx.stroke();
+        }
+        function drawHud() {
+          drawPanel(32, 30, 350, 176);
+          ctx.fillStyle = "#f4e4b7"; ctx.font = "700 24px system-ui"; ctx.textAlign = "left";
+          ctx.fillText("体力", 56, 76); drawBar(146, 53, 208, 28, state.hp / 100, state.hp < 30 ? "#d74940" : "#5dca75");
+          ctx.fillText("疲れ", 56, 126); drawBar(146, 103, 208, 28, state.fatigue / 100, state.overheated ? "#ff5c42" : "#e8af51");
+          ctx.fillStyle = "#d7d4c6"; ctx.font = "18px system-ui"; ctx.fillText(state.overheated ? "オーバーヒート" : `装備：${state.weapon}`, 56, 176);
+          drawPanel(W - 310, 30, 278, 90);
+          ctx.textAlign = "right"; ctx.fillStyle = "#e9d88f"; ctx.font = "700 22px system-ui"; ctx.fillText("スコア", W - 62, 67);
+          ctx.fillStyle = "#fff"; ctx.font = "700 34px system-ui"; ctx.fillText(String(state.score).padStart(6, "0"), W - 62, 104);
+          ctx.textAlign = "center"; ctx.fillStyle = "#f6ebce"; ctx.font = "700 26px system-ui";
+          ctx.fillText("第一章　福山の道", W / 2, 57);
+          ctx.fillStyle = "#19241ebf"; ctx.beginPath(); ctx.roundRect(W / 2 - 265, 76, 530, 12, 6); ctx.fill();
+          ctx.fillStyle = "#d9c681"; ctx.beginPath(); ctx.roundRect(W / 2 - 265, 76, 530 * state.x / WORLD, 12, 6); ctx.fill();
+          if (state.boss && state.boss.hp > 0 && state.x > 13000) {
+            ctx.fillStyle = "#241315e8"; ctx.beginPath(); ctx.roundRect(W / 2 - 300, 116, 600, 70, 18); ctx.fill();
+            ctx.fillStyle = "#ffd9ce"; ctx.font = "bold 20px system-ui"; ctx.fillText("山賊の頭", W / 2, 143);
+            drawBar(W / 2 - 270, 151, 540, 22, state.boss.hp / state.boss.maxHp, "#c62236");
+          }
+          const buttons = buttonRects();
+          for (const [key, rect] of Object.entries(buttons)) {
+            if (key === "equip" && !state.drops.some(drop => drop.kind === "weapon" && Math.abs(drop.x - state.x) < 150)) continue;
+            const active = key === "run" && state.running || key === "attack" && state.attackHeld;
+            ctx.fillStyle = active ? "#d5a44bea" : "#18241fdc";
+            ctx.beginPath(); ctx.arc(rect.x + rect.w / 2, rect.y + rect.h / 2, rect.w / 2, 0, Math.PI * 2); ctx.fill();
+            ctx.strokeStyle = "#f2dfb5aa"; ctx.lineWidth = 3; ctx.stroke();
+            ctx.fillStyle = "#fff4dc"; ctx.font = "bold 22px system-ui"; ctx.textAlign = "center";
+            const labels = { attack: "攻撃", equip: "装備", run: "走る", jump: "跳ぶ" };
+            ctx.fillText(labels[key], rect.x + rect.w / 2, rect.y + rect.h / 2 + 8);
+          }
+          ctx.textAlign = "left"; ctx.fillStyle = "#f4edda99"; ctx.font = "16px system-ui";
+          ctx.fillText("左側ドラッグ：移動・しゃがみ　｜　J：攻撃長押し　Shift：走る　Space：跳ぶ　E：装備", 38, H - 28);
+          if (state.messageTimer > 0) {
+            ctx.textAlign = "center"; ctx.fillStyle = "#191e19dd"; ctx.beginPath(); ctx.roundRect(W / 2 - 210, 210, 420, 58, 18); ctx.fill();
+            ctx.fillStyle = "#fff0be"; ctx.font = "bold 26px system-ui"; ctx.fillText(state.message, W / 2, 249);
+          }
+        }
+        function drawEndScreen() {
+          if (!state.gameOver && !state.cleared) return;
+          ctx.fillStyle = "#09100ed9"; ctx.fillRect(0, 0, W, H);
+          ctx.textAlign = "center"; ctx.fillStyle = state.cleared ? "#ffe69a" : "#ff9c87";
+          ctx.font = "900 76px system-ui"; ctx.fillText(state.cleared ? "STAGE 1 CLEAR" : "力尽きた…", W / 2, 465);
+          ctx.fillStyle = "#fff"; ctx.font = "30px system-ui"; ctx.fillText(`スコア　${state.score}`, W / 2, 530);
+          ctx.fillStyle = "#e8dcc4"; ctx.font = "24px system-ui"; ctx.fillText("Enterキーで最初から", W / 2, 592);
+        }
+        function render() {
+          drawBackground();
+          drawDrops();
+          drawActors();
+          drawHud();
+          drawEndScreen();
+        }
+        function frame(now) {
+          const dt = state.lastFrame ? Math.min((now - state.lastFrame) / 1000, 0.05) : 0;
+          state.lastFrame = now;
+          update(dt);
+          render();
           requestAnimationFrame(frame);
-        }).catch((error) => {
-          console.error(error);
-          document.querySelector("#rotate-hint").style.display = "grid";
-          document.querySelector("#rotate-hint p").textContent = error.message;
-        });
+        }
+
+        createStage();
+        Promise.all(imagesToLoad.map(([key, name, removeWhite]) => loadImage(key, name, removeWhite)))
+          .then(() => requestAnimationFrame(frame))
+          .catch(error => {
+            console.error(error);
+            document.querySelector("#rotate-hint").style.display = "grid";
+            document.querySelector("#rotate-hint p").textContent = error.message;
+          });
       })();
     </script>
   </body>
